@@ -1,0 +1,58 @@
+name: Verify Lean 4 Proof and Python Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run zero-dependency Python verification (2,109 checks)
+        run: python3 scripts/verify_allred_mudrock.py
+
+      - name: Check zero cheat/escape-hatch keywords in Lean source
+        run: |
+          if grep -rnE '\b(sorry|admit|axiom|native_decide|unsafe|partial|implemented_by|extern|opaque|trustCompiler|skipKernelTC|sorryAx)\b' lean/OpenMathProof/; then
+            echo "ERROR: Forbidden keyword found in Lean source!"
+            exit 1
+          fi
+          echo "PASS: Zero forbidden keywords in lean/OpenMathProof/"
+
+      - name: Install elan (Lean version manager)
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch Mathlib precompiled cache and build Lean 4 proof
+        working-directory: lean
+        run: |
+          lake exe cache get
+          lake build
+
+      - name: Verify theorem signatures and standard axioms only
+        working-directory: lean
+        run: |
+          lake env lean verify_axioms.lean | tee axioms_output.txt
+          if grep -q "sorryAx" axioms_output.txt; then
+            echo "ERROR: sorryAx detected!"
+            exit 1
+          fi
+          for thm in \
+            chromPolyCount_eq_card_coloring \
+            join_preserve \
+            donner_threshold \
+            kp_switching_bound \
+            fixed_m_join_ecc \
+            allred_mudrock_join_explicit \
+            allred_mudrock_join_conjecture \
+            allred_mudrock_join_eq_inf; do
+            grep -q "'OpenMathProof.AllredMudrock.${thm}' depends on axioms: \[propext, Classical.choice, Quot.sound\]" axioms_output.txt \
+              || { echo "ERROR: Unexpected axioms for ${thm}"; exit 1; }
+          done
+          echo "PASS: All 8 main theorems verified with standard axioms only!"

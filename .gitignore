@@ -1,0 +1,29 @@
+# Lean / Lake build artifacts
+.lake/
+lean/.lake/
+build/
+*.olean
+*.ilean
+*.olean.server
+*.olean.private
+*.ir
+*.c
+*.o
+*.trace
+*.hash
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.vscode/
+.idea/
